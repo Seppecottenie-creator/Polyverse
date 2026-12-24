@@ -3,6 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Polyverse">
+<meta name="theme-color" content="#12141b">
 <style>[hidden]{display:none!important}</style>
 </head>
 <body>
@@ -101,7 +108,8 @@ const DICT = {
   'kaart groter of kleiner': 'bigger or smaller map', 'kaarten, als je aan de eettafel zit': 'cards, when seated at the dining table', 'bij de garagepoort in de koer: zombie-aanval': 'at the garage gate in the courtyard: zombie attack',
   'pauze': 'pause', 'beeldkwaliteit wisselen': 'change graphics quality', 'beelden per seconde tonen': 'show frames per second', 'camera achter je of door je ogen': 'camera behind you or first person', 'chatten': 'chat', 'zwaaien': 'wave',
   'Laden…': 'Loading…', '3D-model wordt opgebouwd': 'Building the 3D model', 'Kies je personage': 'Choose your character', 'Verder wandelen': 'Continue', 'Start de rondleiding': 'Start the tour',
-  'Klik op start en daarna in het beeld om rond te kijken.': 'Click start, then click in the view to look around.', 'Alleen op pc': 'PC only', 'Polyverse werkt voorlopig alleen op een computer met toetsenbord en muis. Open de link op je pc.': 'For now Polyverse only works on a computer with a keyboard and mouse. Open the link on your PC.',
+  'Klik op start en daarna in het beeld om rond te kijken.': 'Click start, then click in the view to look around.',
+  'Tik op start. Links loop je met de joystick, sleep rechts over het scherm om rond te kijken.': 'Tap start. Walk with the joystick on the left, drag on the right of the screen to look around.', 'Alleen op pc': 'PC only', 'Polyverse werkt voorlopig alleen op een computer met toetsenbord en muis. Open de link op je pc.': 'For now Polyverse only works on a computer with a keyboard and mouse. Open the link on your PC.',
   'Bericht': 'Message', 'deur openen': 'open door', 'Deur openen of sluiten': 'Open or close door',
   'Sas': 'Airlock', 'naar de koer en carport': 'to the courtyard and carport', 'Wc': 'Toilet', 'met terrazzo voorzetwand': 'with terrazzo wall', 'Berging': 'Storage', 'poetsgerief en voorraad': 'cleaning supplies and stock', 'Sanitair': 'Restrooms', 'lavabo’s en wc’s': 'sinks and toilets',
   'Gang': 'Hallway', 'naar het sanitair': 'to the restrooms', 'Keuken': 'Kitchen', 'terrazzo eiland': 'terrazzo island', 'Bistrotafel': 'Bistro table', 'hier eten we ’s middags': 'where we have lunch', 'Bureau Stijn': "Stijn's office", 'vergadertafel en bureau': 'meeting table and desk',
@@ -1455,13 +1463,15 @@ const toW = (x, y, z) => [x * WS, y * WS, z * WS];
 const QUAL = { hoog: { pr: 1.5, sun: 4096, fill: 2048, det: true }, normaal: { pr: 1, sun: 2048, fill: 0, det: true }, laag: { pr: .8, sun: 1024, fill: 0, det: false } };
 // voorlopig enkel pc: aanraakschermen (bv. laptops met touchscreen) krijgen gewoon de pc-besturing; op gsm en tablet start het spel niet
 const IS_PHONE = /Android|iPhone|iPad|iPod|Mobi/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-let quality = 'hoog';
+const IS_TOUCH = IS_PHONE || (matchMedia('(any-pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);   /* gsm of tablet: schermknoppen in plaats van toetsenbord en muis */
+if (IS_TOUCH) document.documentElement.classList.add('touch');
+let quality = IS_TOUCH ? 'laag' : 'hoog';
 try { const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info'), gpu = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
-  if (/Intel|UHD|Iris|Mali|Adreno|PowerVR|Radeon\(TM\) Graphics|Vega \d+ Graphics|SwiftShader|llvmpipe/i.test(gpu)) quality = 'normaal'; } catch (e) { }
+  if (!IS_TOUCH && /Intel|UHD|Iris|Mali|Adreno|PowerVR|Radeon\(TM\) Graphics|Vega \d+ Graphics|SwiftShader|llvmpipe/i.test(gpu)) quality = 'normaal'; } catch (e) { }
 try { const q = localStorage.getItem('bureau3d-q'); if (QUAL[q]) quality = q; } catch (e) { }
 function setQuality(k) {
   quality = k; const q = QUAL[k];
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q.pr)); renderer.setSize(innerWidth, innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, IS_TOUCH ? Math.max(q.pr, 1) : q.pr)); renderer.setSize(innerWidth, innerHeight);
   let recompile = false;
   for (const [l, size] of [[sun, q.sun], [fill, q.fill]]) {
     const on = size > 0; if (l.shadow.map) { l.shadow.map.dispose(); l.shadow.map = null; }
@@ -1617,7 +1627,7 @@ function look(dx, dy) {
   LOOK.avg += (Math.min(m, 400) - LOOK.avg) * .15;
   P.yaw -= dx * .0024; P.pitch = Math.max(-1.42, Math.min(1.42, P.pitch - dy * .0024));
 }
-function tryLock() {   // ruwe muisbeweging (zonder versnelling van het besturingssysteem) waar de browser dat kan, anders gewone pointer lock
+function tryLock() { if (IS_TOUCH) return;   // ruwe muisbeweging (zonder versnelling van het besturingssysteem) waar de browser dat kan, anders gewone pointer lock
   const plain = () => { try { const r = cvs.requestPointerLock(); if (r && r.catch) r.catch(() => { }); } catch (e) { } };
   try { const r = cvs.requestPointerLock({ unadjustedMovement: true }); if (r && r.catch) r.catch(() => plain()); else if (!r) { } } catch (e) { plain(); }
 }
@@ -1626,7 +1636,7 @@ if (!('requestPointerLock' in HTMLElement.prototype)) dragLook = true;   // enke
 document.addEventListener('pointerlockchange', () => document.body.classList.toggle('locked', document.pointerLockElement === cvs));
 const overlay = document.getElementById('overlay'), startBtn = document.getElementById('start');
 function showOverlay(paused) { overlay.hidden = false; startBtn.textContent = tr(paused ? 'Verder wandelen' : 'Start de rondleiding'); }
-const isTouch = false;
+const isTouch = IS_TOUCH;
 startBtn.addEventListener('click', () => { overlay.hidden = true; started = true; if (!isTouch) tryLock(); });
 const joy = { x: 0, y: 0, id: null }; const joyEl = document.getElementById('joy'), knob = document.getElementById('knob');
 joyEl.addEventListener('pointerdown', e => { joy.id = e.pointerId; joyEl.setPointerCapture(e.pointerId); moveJoy(e); });
@@ -1722,7 +1732,7 @@ function collide() {
 // ───────────────────────── minimap
 const mapC = document.getElementById('map'), mg = mapC.getContext('2d');
 const MB = { x1: -4.4, x2: 20.6, z1: -7.2, z2: 21.2 };
-function sizeMap() { const w = mapBig ? Math.min(420, innerWidth - 24) : document.body.classList.contains('zbmode') ? 320 : 200; mapC.width = w; mapC.height = Math.round(w * .82); }
+function sizeMap() { const w = mapBig ? Math.min(420, innerWidth - 24, Math.round((innerHeight - 24) / .82)) : IS_TOUCH ? (document.body.classList.contains('zbmode') ? 150 : 120) : document.body.classList.contains('zbmode') ? 320 : 200; mapC.width = w; mapC.height = Math.round(w * .82); }
 sizeMap();
 function drawMap() {
   const W = mapC.width, Hh = mapC.height, pad = 8, s = (W - pad * 2) / (MB.x2 - MB.x1);
@@ -2172,7 +2182,7 @@ function frame() {
   else if (started && overlay.hidden && chatBox.hidden && SIT.seat) {
     if (['KeyW', 'KeyS', 'KeyA', 'KeyD', 'KeyZ', 'KeyQ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].some(k => keys.has(k)) || Math.hypot(joy.x, joy.y) > .3) standUp();
   } else if (started && overlay.hidden && chatBox.hidden) {
-    const run = keys.has('ShiftLeft') || keys.has('ShiftRight'), sp = (run ? 4.2 : 2.3) * dt / WS;
+    const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || Math.hypot(joy.x, joy.y) > .93, sp = (run ? 4.2 : 2.3) * dt / WS;
     let f = 0, r = 0;
     if (keys.has('KeyW') || keys.has('ArrowUp') || keys.has('KeyZ')) f += 1; if (keys.has('KeyS') || keys.has('ArrowDown')) f -= 1;
     if (keys.has('KeyD') || keys.has('ArrowRight')) r += 1; if (keys.has('KeyA') || keys.has('ArrowLeft') || keys.has('KeyQ')) r -= 1;
@@ -2223,8 +2233,7 @@ window.__cam = camera;
 window.__fake = (n) => { for (let i = 0; i < n; i++) { const r = makeRemote('fake' + i, (i + 1) % AVATARS.length, null); r.name = AVATARS[(i + 1) % AVATARS.length].label; r.color = ['#3b82f6', '#e11d48', '#16a34a', '#d97706', '#7c3aed', '#0891b2'][i % 6]; setTag(r); const cx = 8 + Math.cos(i) * 2, cz = 7 + Math.sin(i) * 2.2; let t = i; r.pos = { x: cx, y: 0, z: cz }; r.fake = (dt) => { t += dt * .35; r.tgt = { x: cx + Math.cos(t) * 1.2 * (i % 2 ? 1 : 0), y: 0, z: cz + Math.sin(t) * 1.2 * (i % 2 ? 1 : 0), yaw: i % 2 ? -t : i * .9 + 2.6, sp: i % 2 ? 1.5 : 0 }; }; if (i === 2) showBubble(r, 'Goeiemorgen! Koffie iemand?'); if (i === 4) r.avatar.userData.wave(); } renderOnline(); };
 window.__info = () => { let t = 0; scene.traverse(o => { if (o.isMesh && o.geometry) { const n = (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; t += o.isInstancedMesh ? n * o.count : n; } }); return { tris: Math.round(t), draws: renderer.info.render.calls }; };
 window.__openAll = () => doors.forEach(d => { d.target = 1; d.t = 1; });
-if (IS_PHONE) { startBtn.textContent = tr('Alleen op pc'); document.getElementById('loading').textContent = tr('Polyverse werkt voorlopig alleen op een computer met toetsenbord en muis. Open de link op je pc.'); }
-else { startBtn.disabled = false; startBtn.textContent = 'Start'; document.getElementById('loading').textContent = tr('Klik op start en daarna in het beeld om rond te kijken.'); }
+{ startBtn.disabled = false; startBtn.textContent = 'Start'; document.getElementById('loading').textContent = IS_TOUCH ? tr('Tik op start. Links loop je met de joystick, sleep rechts over het scherm om rond te kijken.') : tr('Klik op start en daarna in het beeld om rond te kijken.'); }
 // ═════════════════════════ SPELLETJES — basis: spelpaneel, geluid, scores en ranglijsten, plekken in het kantoor
 // Spelletjes en zombiemodus staan voor iedereen open.
 const DEV = { on: true };
@@ -3350,7 +3359,7 @@ body.zbmode #map{top:16px!important;bottom:auto!important;filter:sepia(.4) hue-r
   function menuHTML() {
     return `<div class="zc"><div class="lang"><button data-l="nl" class="${LANG === 'nl' ? 'sel' : ''}">NL</button><button data-l="en" class="${LANG === 'en' ? 'sel' : ''}">EN</button></div><h1>${TL('Zombie-aanval', 'Zombie attack')}</h1>
 <p>${TL('Het is nacht op kantoor. Zombies kruipen naar binnen door de voordeur, de garagepoort, de ondergrondse garage, het puin in de straat en door gaten in de carport, het wc, de technische ruimte en het middenblok.', 'It is night at the office. Zombies crawl in through the front door, the garage gate, the underground garage, the rubble in the street and through holes in the carport, the toilet, the utility room and the central block.')}</p>
-<div class="grid"><div><h3>${TL('Bediening', 'Controls')}</h3><ul><li><kbd>WASD</kbd>${TL('lopen', 'move')} · <kbd>Shift</kbd>${TL('sneller', 'sprint')}</li><li><kbd>${TL('klik', 'click')}</kbd>${TL('schieten / slaan', 'shoot / swing')}</li><li><kbd>R</kbd>${TL('herladen', 'reload')} · <kbd>1</kbd>–<kbd>4</kbd>${TL('wapens', 'weapons')}</li><li><kbd>G</kbd>flashbang · <kbd>H</kbd>${TL('verband', 'medkit')}</li><li><kbd>E</kbd>${TL('winkel, deuren, onderdelen', 'shop, doors, parts')}</li><li><kbd>Backspace</kbd>${TL('stoppen', 'quit')}</li></ul></div>
+<div class="grid"><div><h3>${TL('Bediening', 'Controls')}</h3>${IS_TOUCH ? `<ul><li><kbd>${TL('links', 'left')}</kbd>${TL('joystick: lopen', 'joystick: move')}</li><li><kbd>${TL('rechts', 'right')}</kbd>${TL('slepen: richten', 'drag: aim')}</li><li><kbd>${TL('VUUR', 'FIRE')}</kbd>${TL('schieten / slaan (ingedrukt houden)', 'shoot / swing (hold)')}</li><li><kbd>R</kbd>${TL('herladen', 'reload')} · ${TL('tik op een wapen onderaan', 'tap a weapon at the bottom')}</li><li><kbd>💥</kbd>flashbang · <kbd>✚</kbd>${TL('verband', 'medkit')}</li><li><kbd>E</kbd>${TL('winkel, deuren, onderdelen', 'shop, doors, parts')}</li></ul>` : `<ul><li><kbd>WASD</kbd>${TL('lopen', 'move')} · <kbd>Shift</kbd>${TL('sneller', 'sprint')}</li><li><kbd>${TL('klik', 'click')}</kbd>${TL('schieten / slaan', 'shoot / swing')}</li><li><kbd>R</kbd>${TL('herladen', 'reload')} · <kbd>1</kbd>–<kbd>4</kbd>${TL('wapens', 'weapons')}</li><li><kbd>G</kbd>flashbang · <kbd>H</kbd>${TL('verband', 'medkit')}</li><li><kbd>E</kbd>${TL('winkel, deuren, onderdelen', 'shop, doors, parts')}</li><li><kbd>Backspace</kbd>${TL('stoppen', 'quit')}</li></ul>`}</div>
 <div><h3>${TL('Munten en winkel', 'Points and shop')}</h3><ul><li>${TL('Zombies leveren munten op, hoofdschoten meer', 'Zombies give points, headshots more')}</li><li>${TL('Winkels: keukeneiland en picknicktafel in de koer', 'Shops: kitchen island and the courtyard picnic table')}</li><li>${TL('Kogels zijn beperkt: koop bij of gebruik de knuppel', 'Ammo is limited: buy more or use the bat')}</li><li>${TL('Het spel pauzeert terwijl je winkelt', 'The game pauses while you shop')}</li></ul></div></div>
 <div class="load"><i id="zml"></i></div><div class="row" style="margin-top:8px"><span class="st" id="zms">${TL('laden…', 'loading…')}</span></div>
 <div class="modes">${MP.open && performance.now() - MP.open.t < 10000 ? `<button class="mode" id="zjoin" disabled style="grid-column:1/-1;background:#0d4d2a;border-color:#2fbf6a"><b>${TL('Meedoen', 'Join')}</b>${MP.open.name.replace(/[<>&]/g, '')} ${TL('speelt al', 'is already playing')} (${MP.open.mode === 'story' ? TL('verhaal', 'story') : TL('eindeloos', 'endless')}) · ${TL('speel samen', 'play together')}</button>` : ''}<button class="mode" id="zmb" disabled><b>${TL('Eindeloos', 'Endless')}</b>${TL('Alles is open. Overleef zo veel mogelijk golven.', 'Everything is open. Survive as many rounds as you can.')}</button><button class="mode" id="zms2" disabled><b>${TL('Verhaal', 'Story')}</b>${TL('Je begint in de koer. Koop deuren open, zoek 4 onderdelen, bouw de bom en blaas alle zombies op.', 'You start in the courtyard. Buy doors open, find 4 parts, build the bomb and blow up every zombie.')}</button></div></div>`;
@@ -3495,7 +3504,7 @@ body.zbmode #map{top:16px!important;bottom:auto!important;filter:sepia(.4) hue-r
     if (!a) { h.style.display = 'none'; return; } h.style.display = 'block';
     h.innerHTML = `<b>E</b>${a.txt}` + (a.price ? ` <em class="${Z.coins < a.price ? 'no' : ''}">[${a.price}]</em>` : '');
   }
-  document.addEventListener('mousedown', e => { if (!Z.active || Z.phase !== 'play' || Z.paused || Z.down || !locked || e.button !== 0) return; Z.firing = true; if (Z.fireT <= 0) shoot(); });
+  document.addEventListener('mousedown', e => { if (!Z.active || Z.phase !== 'play' || Z.paused || Z.down || !(locked || (IS_TOUCH && !e.isTrusted)) || e.button !== 0) return; Z.firing = true; if (Z.fireT <= 0) shoot(); });
   addEventListener('mouseup', () => { Z.firing = false; });
   addEventListener('keydown', e => {
     if (!Z.active || GM.active) return;
@@ -3597,6 +3606,134 @@ body.zbmode #map{top:16px!important;bottom:auto!important;filter:sepia(.4) hue-r
     sw.querySelectorAll('button').forEach(b => b.onclick = e => { e.stopPropagation(); setLang(b.dataset.l); }); card.appendChild(sw); } }
 applyLang(); setTimeout(applyLang, 1500); setTimeout(applyLang, 5000);
 frame();
+// ═════════════════════════ GSM EN TABLET: schermknoppen die dezelfde toetsen doorsturen als het toetsenbord
+if (IS_TOUCH) {
+  const st = document.createElement('style'); st.textContent = `
+html.touch,html.touch body{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html.touch #cross{width:8px;height:8px;margin:-4px 0 0 -4px}
+#ebtn{display:none!important}
+#joy{left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));width:132px;height:132px;z-index:6;background:rgba(20,18,16,.18);border-color:rgba(244,241,234,.55)}
+#tb{position:fixed;inset:0;pointer-events:none;z-index:45;font-family:var(--display)}
+#tb[hidden]{display:none!important}
+#tb button{pointer-events:auto;position:absolute;border:2px solid rgba(244,241,234,.6);background:rgba(20,18,16,.32);color:#f4f1ea;border-radius:50%;font:800 15px var(--display);display:flex;align-items:center;justify-content:center;touch-action:none;-webkit-tap-highlight-color:transparent;padding:0;backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+#tb button.on{background:rgba(224,163,58,.55)}
+#tb button:active,#tb button.dn{background:rgba(244,241,234,.45);color:#22201d}
+#tb button[hidden]{display:none}
+#tb .big{width:78px;height:78px;font-size:22px}
+#tb .md{width:56px;height:56px;font-size:16px}
+#tb .sm{width:46px;height:46px;font-size:13px}
+#tb .pill{border-radius:999px;width:auto;height:40px;padding:0 14px;font-size:13px}
+#tb .fire{width:96px;height:96px;border-color:rgba(255,90,70,.8);background:rgba(120,10,10,.35);font-size:15px}
+#tb .pad{position:absolute;left:calc(18px + env(safe-area-inset-left,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));width:168px;height:168px;pointer-events:none}
+#tb .pad button{width:56px;height:56px;border-radius:14px}
+html.touch #map{top:calc(10px + env(safe-area-inset-top,0px))!important;bottom:auto!important;right:calc(66px + env(safe-area-inset-right,0px))!important}
+html.touch #hint{font-size:12px}
+html.touch #gm .gp{padding:10px 12px!important;max-width:100vw!important;max-height:100dvh!important;touch-action:pan-y}
+html.touch #gm canvas{max-height:calc(100dvh - 64px);max-width:100%;width:auto!important;height:auto;display:block;margin:0 auto}
+html.touch #gm h2{font-size:16px;margin-bottom:6px}
+html.touch #online{top:auto!important;bottom:calc(160px + env(safe-area-inset-bottom,0px));left:calc(14px + env(safe-area-inset-left,0px));right:auto!important;max-width:170px!important;font-size:10px!important;padding:6px 9px!important;opacity:.85}
+html.touch #online b{font-size:11px!important}
+html.touch #overlay{padding:8px;place-items:stretch center}
+html.touch #card{max-height:calc(100dvh - 16px)!important;overflow:auto!important;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:16px 18px!important;row-gap:10px!important;column-gap:22px!important;align-self:center}
+html.touch #card h1{font-size:40px!important}
+html.touch #card p{font-size:13px!important}
+html.touch #keys{display:none!important}
+html.touch #avrow{grid-template-columns:repeat(5,1fr)!important;gap:6px!important}
+html.touch #avrow button{padding:6px 3px 6px!important;gap:4px!important;font-size:11px!important;border-radius:12px!important}
+html.touch #start{padding:13px 16px!important}
+#thelp{display:none}
+html.touch #thelp{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;font-size:12px;color:#d9d4cb;align-items:center}
+html.touch #thelp b{font:700 11px var(--mono);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:7px;padding:2px 7px;white-space:nowrap;text-align:center}
+@media (orientation:portrait){
+  html.touch #card{grid-template-columns:1fr!important}
+  html.touch #card>*{grid-column:1!important;grid-row:auto!important}
+  html.touch #avrow{grid-template-columns:repeat(3,1fr)!important}
+  html.touch #card h1{font-size:44px!important}
+}
+@media (max-height:500px){ html.touch #card h1{font-size:34px!important} html.touch #card p{display:none} }
+html.touch #zhud #zinv{pointer-events:auto}
+html.touch body.zbmode #hud{display:none}
+html.touch body.zbmode #map{right:auto!important;left:calc(12px + env(safe-area-inset-left,0px))!important;top:calc(58px + env(safe-area-inset-top,0px))!important}
+html.touch #zhud .round{font-size:34px;left:calc(176px + env(safe-area-inset-left,0px));top:calc(6px + env(safe-area-inset-top,0px));bottom:auto}
+html.touch #zhud .round small{font-size:10px;margin-bottom:-2px}
+html.touch #zhud .hpw{left:calc(176px + env(safe-area-inset-left,0px));top:calc(48px + env(safe-area-inset-top,0px));bottom:auto;width:110px}
+html.touch #zhud .top{top:calc(8px + env(safe-area-inset-top,0px));font-size:11px;letter-spacing:.15em}
+html.touch #zhud .pts{bottom:auto;top:calc(58px + env(safe-area-inset-top,0px));right:calc(14px + env(safe-area-inset-right,0px))}
+html.touch #zhud .pts b{font-size:30px}
+html.touch #zhud .ammo{bottom:auto;top:calc(116px + env(safe-area-inset-top,0px));right:calc(14px + env(safe-area-inset-right,0px));transform:scale(.7);transform-origin:100% 0}
+html.touch #zhud .inv{transform:translateX(-50%) scale(.7);transform-origin:50% 100%;bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+html.touch #zhud .hint{bottom:calc(76px + env(safe-area-inset-bottom,0px));font-size:13px}
+html.touch #zhud .msg{font-size:40px}
+html.touch #zhud .obj{top:calc(190px + env(safe-area-inset-top,0px));left:calc(12px + env(safe-area-inset-left,0px));font-size:12px;max-width:220px}
+html.touch #zhud .team{top:calc(200px + env(safe-area-inset-top,0px));right:calc(14px + env(safe-area-inset-right,0px));font-size:12px}
+html.touch #zmenu .zc,html.touch #zshop .zc{padding:14px 16px;max-height:calc(100dvh - 12px);width:min(820px,calc(100vw - 12px));touch-action:pan-y}
+html.touch #zmenu .zc{display:flex;flex-direction:column}
+html.touch #zmenu .grid{order:5;margin-top:10px}html.touch #zmenu p{order:4;font-size:12px}
+html.touch #zmenu h1{font-size:40px}
+html.touch #zshop .items{grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}
+html.touch #zshop .it img{width:64px;height:32px}
+@media (orientation:portrait){ html.touch #zmenu .grid{grid-template-columns:1fr} html.touch body.zbmode #trot{display:block} }
+#trot{display:none;position:fixed;left:50%;top:38%;transform:translateX(-50%);z-index:7;background:rgba(0,0,0,.7);color:#f4f1ea;padding:10px 16px;border-radius:12px;font:600 14px var(--display);pointer-events:none;text-align:center}
+`; document.head.appendChild(st);
+  const tb = document.createElement('div'); tb.id = 'tb'; tb.hidden = true; document.body.appendChild(tb);
+  { const r = document.createElement('div'); r.id = 'trot'; r.textContent = '↻ ' + TL('Draai je gsm voor de zombie-aanval', 'Turn your phone sideways for the zombie attack'); document.body.appendChild(r); }
+  const B = (cls, txt, pos, title) => { const b = document.createElement('button'); b.type = 'button'; b.className = cls; b.innerHTML = txt; if (title) b.setAttribute('aria-label', title); Object.assign(b.style, pos); tb.appendChild(b); return b; };
+  const R = (n) => `calc(${n}px + env(safe-area-inset-right,0px))`, BO = (n) => `calc(${n}px + env(safe-area-inset-bottom,0px))`, TO = (n) => `calc(${n}px + env(safe-area-inset-top,0px))`;
+  const vkey = (code, down) => { const key = code.startsWith('Key') ? code.slice(3).toLowerCase() : code.startsWith('Digit') ? code.slice(5) : code === 'Space' ? ' ' : code; dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code, key, bubbles: true })); };
+  const tap = code => { vkey(code, true); setTimeout(() => vkey(code, false), 60); };
+  const hold = (b, code) => {   // ingedrukt houden (pijltjes, spatie)
+    let id = null; const up = () => { if (id === null) return; id = null; b.classList.remove('dn'); vkey(code, false); };
+    b.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; b.setPointerCapture(e.pointerId); b.classList.add('dn'); vkey(code, true); });
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('lostpointercapture', up);
+  };
+  const press = (b, fn) => b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); fn(); });
+  // kantoor
+  const bE = B('big', 'E', { right: R(22), bottom: BO(26) }, 'gebruiken'); press(bE, () => tap('KeyE'));
+  const bWave = B('md', '👋', { right: R(112), bottom: BO(22) }, 'zwaaien'); press(bWave, () => tap('KeyX'));
+  const bChat = B('md', '💬', { right: R(28), bottom: BO(118) }, 'chat'); press(bChat, () => { if (typeof openChat === 'function') openChat(); });
+  const bView = B('md', '👁', { right: R(104), bottom: BO(96) }, 'camera'); press(bView, () => tap('KeyV'));
+  const bCards = B('pill', '🃏 ' + TL('kaarten', 'cards'), { right: R(28), bottom: BO(190) }, 'kaarten'); press(bCards, () => tap('KeyK'));
+  const bPause = B('sm', 'II', { right: R(12), top: TO(10) }, 'pauze'); press(bPause, () => { if (GM.active) closeGame(); else showOverlay(true); });
+  const bMap = B('sm', '🗺', { right: R(12), top: TO(64) }, 'kaart'); press(bMap, () => tap('KeyM'));
+  // zombies
+  const bFire = B('fire', TL('VUUR', 'FIRE'), { right: R(22), bottom: BO(30) }, 'schieten');
+  { let id = null; const up = () => { if (id === null) return; id = null; bFire.classList.remove('dn'); dispatchEvent(new MouseEvent('mouseup', { button: 0, bubbles: true })); };
+    bFire.addEventListener('pointerdown', e => { e.preventDefault(); id = e.pointerId; bFire.setPointerCapture(e.pointerId); bFire.classList.add('dn'); document.dispatchEvent(new MouseEvent('mousedown', { button: 0, bubbles: true })); });
+    bFire.addEventListener('pointerup', up); bFire.addEventListener('pointercancel', up); bFire.addEventListener('lostpointercapture', up); }
+  const bZE = B('md', 'E', { right: R(130), bottom: BO(30) }, 'gebruiken'); press(bZE, () => tap('KeyE'));
+  const bR = B('md', 'R', { right: R(40), bottom: BO(140) }, 'herladen'); press(bR, () => tap('KeyR'));
+  const bG = B('sm', '💥', { right: R(110), bottom: BO(112) }, 'flashbang'); press(bG, () => tap('KeyG'));
+  const bH = B('sm', '✚', { right: R(150), bottom: BO(160) }, 'verband'); press(bH, () => tap('KeyH'));
+  const bStop = B('pill', TL('stoppen', 'quit'), { left: `calc(12px + env(safe-area-inset-left,0px))`, top: TO(10) }, 'stoppen'); press(bStop, () => { if (confirm(TL('Zombie-aanval stoppen?', 'Quit the zombie attack?'))) tap('Backspace'); });
+  // spelletjes (arcade): pijltjes + knoppen
+  const pad = document.createElement('div'); pad.className = 'pad'; tb.appendChild(pad);
+  const P2 = (txt, pos, code) => { const b = document.createElement('button'); b.type = 'button'; b.innerHTML = txt; Object.assign(b.style, pos); pad.appendChild(b); hold(b, code); return b; };
+  P2('▲', { left: '56px', top: '0' }, 'ArrowUp'); P2('▼', { left: '56px', bottom: '0' }, 'ArrowDown'); P2('◀', { left: '0', top: '56px' }, 'ArrowLeft'); P2('▶', { right: '0', top: '56px' }, 'ArrowRight');
+  const bA = B('big', 'A', { right: R(26), bottom: BO(40) }, 'actie'); hold(bA, 'Space');
+  const bOk = B('md', 'OK', { right: R(120), bottom: BO(26) }, 'ok'); press(bOk, () => tap('Enter'));
+  const office = [bE, bWave, bChat, bView, bPause, bMap], zomb = [bFire, bZE, bR, bG, bH, bPause, bStop], game = [bA, bOk, pad];
+  const all = [...new Set([...office, ...zomb, ...game, bCards])];
+  const joyEl = document.getElementById('joy');
+  // tik op een vak van de inventaris = wapen kiezen, flashbang of verband
+  document.addEventListener('pointerdown', e => { const sl = e.target.closest && e.target.closest('#zinv .slot'); if (!sl) return; e.preventDefault(); const list = [...document.querySelectorAll('#zinv .slot')], i = list.indexOf(sl); const code = ['Digit1', 'Digit2', 'Digit3', 'Digit4', 'KeyG', 'KeyH'][i]; if (code) tap(code); }, true);
+  let lastMode = '';
+  const update = () => {
+    const chatOpen = typeof chatBox !== 'undefined' && !chatBox.hidden, zb = typeof ZB !== 'undefined' && ZB.active, zmenu = zb && (ZB.Z.menu || ZB.Z.shop);
+    let mode = !started || !overlay.hidden || chatOpen ? 'none' : GM.active ? (GM.active === ARC ? 'game' : 'none') : zb ? (zmenu ? 'none' : 'zomb') : 'office';
+    if (GM.active && mode === 'none' && !chatOpen && started) mode = 'gmenu';   // ander spel open: alleen pauze/terug
+    if (mode !== lastMode) { lastMode = mode; tb.hidden = mode === 'none'; const show = mode === 'office' ? office : mode === 'zomb' ? zomb : mode === 'game' ? [...game, bPause] : mode === 'gmenu' ? [] : [];
+      for (const el of all) el.hidden = !show.includes(el); joyEl.style.display = mode === 'office' || mode === 'zomb' ? '' : 'none'; if (mode !== 'office' && mode !== 'zomb') { joy.x = joy.y = 0; joy.id = null; } }
+    if (mode === 'office') bCards.hidden = !(DEV.on && SIT.seat && SIT.seat.cards && SIT.phase === 3);
+    if (mode === 'zomb') { const Z = ZB.Z; bG.style.opacity = Z.flash > 0 ? 1 : .35; bH.style.opacity = Z.med > 0 ? 1 : .35; }
+    requestAnimationFrame(update);
+  };
+  requestAnimationFrame(update);
+  { const h = document.createElement('div'); h.id = 'thelp';
+    h.innerHTML = `<b>${TL('links', 'left')}</b><span>${TL('joystick: lopen (helemaal duwen = lopen snel)', 'joystick: walk (push all the way to run)')}</span><b>${TL('rechts', 'right')}</b><span>${TL('slepen: rondkijken', 'drag: look around')}</span><b>E</b><span>${TL('deuren, zitten, spelen', 'doors, sit, play')}</span><b>II</b><span>${TL('pauze en dit menu', 'pause and this menu')}</span>`;
+    const k = document.getElementById('keys'); if (k) k.after(h); }
+  // volledig scherm (Android) bij de start; op iPhone kan dat niet, daar helpt "Zet op beginscherm"
+  startBtn.addEventListener('click', () => { const d = document.documentElement; try { if (!document.fullscreenElement && d.requestFullscreen) d.requestFullscreen({ navigationUI: 'hide' }).catch(() => { }); } catch (e) { } try { screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { }); } catch (e) { } });
+}
 </script>
 
 </body>
